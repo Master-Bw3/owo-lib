@@ -161,15 +161,15 @@ public class ItemComponent extends BaseComponent {
 
         var tooltip = new ArrayList<TooltipComponent>();
         stack.getTooltip(context, player, type)
-                .stream()
-                .map(Text::asOrderedText)
-                .map(TooltipComponent::of)
-                .forEach(tooltip::add);
+            .stream()
+            .map(Text::asOrderedText)
+            .map(TooltipComponent::of)
+            .forEach(tooltip::add);
 
         stack.getTooltipData().ifPresent(data -> {
             tooltip.add(1, Objects.requireNonNullElseGet(
-                    TooltipComponentCallback.EVENT.invoker().getComponent(data),
-                    () -> TooltipComponent.of(data)
+                TooltipComponentCallback.EVENT.invoker().getComponent(data),
+                () -> TooltipComponent.of(data)
             ));
         });
 

@@ -1,6 +1,8 @@
 package io.wispforest.owo.serialization.format.nbt;
 
+import com.google.common.collect.MapMaker;
 import io.wispforest.endec.*;
+import io.wispforest.endec.temp.OptionalFieldFlag;
 import io.wispforest.endec.util.RecursiveDeserializer;
 import net.minecraft.nbt.*;
 import org.jetbrains.annotations.Nullable;
@@ -86,16 +88,19 @@ public class NbtDeserializer extends RecursiveDeserializer<NbtElement> implement
         return this.getAs(this.getValue(), NbtByteArray.class).getByteArray();
     }
 
+    private final Set<NbtElement> encodedOptionals = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+
     @Override
     public <V> Optional<V> readOptional(SerializationContext ctx, Endec<V> endec) {
-        if (this.isReadingStructField()) {
+        var value = this.getValue();
+        if (this.encodedOptionals.contains(value)) {
             return Optional.of(endec.decode(ctx, this));
-        } else {
-            var struct = this.struct();
-            return struct.field("present", ctx, Endec.BOOLEAN)
-                    ? Optional.of(struct.field("value", ctx, endec))
-                    : Optional.empty();
         }
+
+        var struct = this.struct();
+        return struct.field("present", ctx, Endec.BOOLEAN)
+            ? Optional.of(struct.field("value", ctx, endec))
+            : Optional.empty();
     }
 
     // ---
@@ -148,7 +153,7 @@ public class NbtDeserializer extends RecursiveDeserializer<NbtElement> implement
                 }
             }
             default ->
-                    throw new IllegalArgumentException("Non-standard, unrecognized NbtElement implementation cannot be decoded");
+                throw new IllegalArgumentException("Non-standard, unrecognized NbtElement implementation cannot be decoded");
         }
     }
 
@@ -181,10 +186,11 @@ public class NbtDeserializer extends RecursiveDeserializer<NbtElement> implement
 
         @Override
         public V next() {
+            var element = this.elements.next();
             return NbtDeserializer.this.frame(
-                    this.elements::next,
-                    () -> this.valueEndec.decode(this.ctx, NbtDeserializer.this),
-                    false
+                () -> element,
+                () -> this.valueEndec.decode(this.ctx, NbtDeserializer.this),
+                false
             );
         }
     }
@@ -220,9 +226,9 @@ public class NbtDeserializer extends RecursiveDeserializer<NbtElement> implement
         public java.util.Map.Entry<String, V> next() {
             var key = this.keys.next();
             return NbtDeserializer.this.frame(
-                    () -> this.compound.get(key),
-                    () -> java.util.Map.entry(key, this.valueEndec.decode(this.ctx, NbtDeserializer.this)),
-                    false
+                () -> this.compound.get(key),
+                () -> java.util.Map.entry(key, this.valueEndec.decode(this.ctx, NbtDeserializer.this)),
+                false
             );
         }
     }
@@ -242,19 +248,29 @@ public class NbtDeserializer extends RecursiveDeserializer<NbtElement> implement
             }
 
             return NbtDeserializer.this.frame(
-                    () -> this.compound.get(name),
-                    () -> endec.decode(ctx, NbtDeserializer.this),
-                    true
+                () -> this.compound.get(name),
+                () -> endec.decode(ctx, NbtDeserializer.this),
+                true
             );
         }
 
         @Override
         public <F> @Nullable F field(String name, SerializationContext ctx, Endec<F> endec, @Nullable F defaultValue) {
-            if (!this.compound.contains(name)) return defaultValue;
+            boolean mayOmit = ctx.hasAttribute(OptionalFieldFlag.INSTANCE);
+
+            if (!this.compound.contains(name)) {
+                if (!mayOmit) {
+                    throw new IllegalStateException("Field '" + name + "' was missing from serialized data, but no default value was provided");
+                }
+
+                return defaultValue;
+            }
+            var element = this.compound.get(name);
+            if (mayOmit) NbtDeserializer.this.encodedOptionals.add(element);
             return NbtDeserializer.this.frame(
-                    () -> this.compound.get(name),
-                    () -> endec.decode(ctx, NbtDeserializer.this),
-                    true
+                () -> element,
+                () -> endec.decode(ctx, NbtDeserializer.this),
+                false
             );
         }
     }
