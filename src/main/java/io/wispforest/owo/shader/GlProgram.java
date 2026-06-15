@@ -8,6 +8,7 @@ import net.minecraft.client.render.VertexFormat;
 import net.minecraft.resource.ResourceFactory;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Pair;
+import net.neoforged.fml.ModLoader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,7 +47,7 @@ public class GlProgram {
         REGISTERED_PROGRAMS.add(new Pair<>(
                 resourceFactory -> {
                     try {
-                        return new OwoShaderProgram(resourceFactory, id.toString(), vertexFormat);
+                        return new OwoShaderProgram(resourceFactory, id, vertexFormat);
                     } catch (IOException e) {
                         throw new RuntimeException("Failed to initialized owo shader program", e);
                     }
@@ -85,12 +86,12 @@ public class GlProgram {
 
     @ApiStatus.Internal
     public static void forEachProgram(Consumer<Pair<Function<ResourceFactory, ShaderProgram>, Consumer<ShaderProgram>>> loader) {
-        REGISTERED_PROGRAMS.forEach(loader);
+        if (!ModLoader.hasErrors()) REGISTERED_PROGRAMS.forEach(loader);
     }
 
     public static class OwoShaderProgram extends ShaderProgram {
-        private OwoShaderProgram(ResourceFactory factory, String name, VertexFormat format) throws IOException {
-            super(factory, name, format);
+        private OwoShaderProgram(ResourceFactory factory, Identifier id, VertexFormat format) throws IOException {
+            super(factory, id, format);
         }
     }
 }
